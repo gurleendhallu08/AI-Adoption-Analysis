@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Canadian AI Adoption Analysis</title><style>
+:root{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#203243;background:#edf2f5;--accent:#087f8c;--ink:#203243}
+*{box-sizing:border-box}body{margin:0}header{background:#102f42;color:white;padding:43px max(24px,calc((100% - 1080px)/2));border-bottom:5px solid #1eaaab}
+header p{color:#c5e0e6;max-width:800px;margin:10px 0 0;line-height:1.6}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1.3px;margin:0;line-height:1.13}h2{font-size:20px;letter-spacing:-.3px;margin:0 0 14px}h3{font-size:16px;margin:0 0 8px}
+main{max-width:1080px;margin:0 auto;padding:26px 22px 45px}section,.card{background:white;border:1px solid #dce5ea;border-radius:14px;padding:22px;margin:0 0 18px;box-shadow:0 3px 12px #1b354709}
+.notice{border-left:4px solid #dd9637;background:#fff8e9;border-radius:6px;padding:13px 16px;margin:0 0 20px;line-height:1.5;color:#684d24}
+.controls{display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin-bottom:18px}label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}select,textarea,input,button{font:inherit;border:1px solid #b9cbd3;border-radius:8px;padding:10px;background:white;color:#203243}textarea{width:100%;min-height:110px;resize:vertical}button{background:#087f8c;border-color:#087f8c;color:white;cursor:pointer;font-weight:650}button:hover{background:#076b75}button:focus,select:focus,textarea:focus,input:focus{outline:3px solid #82d5da;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 18px}.metric{background:#eff7f8;padding:18px;border-radius:10px}.metric strong{display:block;font-size:29px;color:#086e78;margin-top:5px}
+.muted,small{color:#5d7281;line-height:1.5}.barrow{display:grid;grid-template-columns:minmax(115px,1fr) 2.2fr 65px;align-items:center;gap:10px;padding:9px 0;font-size:14px}.track{height:20px;background:#e4eef1;border-radius:5px;overflow:hidden}.fill{height:100%;background:#087f8c;border-radius:5px}.split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;border-bottom:1px solid #e2e9ee;padding:10px 8px}th{color:#516b7b;background:#f1f6f8}caption{text-align:left;font-weight:600;padding-bottom:12px}.scroll{overflow:auto}p,li{line-height:1.6}pre{white-space:pre-wrap;background:#eaf1f4;border-radius:8px;padding:14px;overflow:auto;color:#14364a}footer{max-width:1080px;margin:auto;padding:0 22px 32px;color:#5d7281;font-size:13px}canvas{width:100%;height:300px;display:block;background:#f8fbfc;border-radius:10px}details{margin-top:12px}summary{cursor:pointer;font-weight:650;color:#087f8c}
+@media(max-width:650px){.split{grid-template-columns:1fr}.barrow{grid-template-columns:100px 1fr 52px}section{padding:14px}header{padding:25px 20px}}
+</style></head>
+<body><header><h1>Canadian AI Adoption Analysis</h1><p>Explore simulated industry adoption and compare a trend forecast with a simple baseline.</p></header><main><div class="notice">Synthetic portfolio dataset. These values are not official Canadian statistics or real forecasts.</div>
+<section><div class="controls"><div><label for="industry">Industry</label><select id="industry"></select></div></div><div id="metrics" class="grid"></div><h2>Adoption trajectory</h2><canvas id="plot" width="900" height="340" aria-label="Line chart of adoption, planned adoption and forecast"></canvas><p class="muted">Teal: actual adoption · Blue: planned adoption · Dashed orange: linear projection (2027–2029). Percent of businesses, simulated.</p></section><section><h2>Forecast validation</h2><div id="errors"></div><p class="muted">One-year absolute error, percentage points. Train on years before 2026; evaluate against simulated 2026. The final projection refits to all available years.</p><div class="scroll" id="table"></div></section></main><footer>Portfolio demonstration · Built for transparent, reproducible exploration · See README for methods and limitations.</footer>
+<script>
+const el=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bar=(name,val,max=100,unit='%')=>`<div class="barrow"><span>${esc(name)}</span><div class="track"><div class="fill" style="width:${Math.max(0,Math.min(100,val/max*100))}%"></div></div><strong>${Number(val).toFixed(1)}${unit}</strong></div>`;
+const metric=(name,value)=>`<div class="metric"><small>${esc(name)}</small><strong>${esc(value)}</strong></div>`;
+const DATA={
+  "Accommodation and food": {
+    "history": [
+      {
+        "industry": "Accommodation and food",
+        "year": 2022,
+        "actual_pct": 4.6,
+        "planned_pct": 10.0
+      },
+      {
+        "industry": "Accommodation and food",
+        "year": 2023,
+        "actual_pct": 5.2,
+        "planned_pct": 10.6
+      },
+      {
+        "industry": "Accommodation and food",
+        "year": 2024,
+        "actual_pct": 8.6,
+        "planned_pct": 17.3
+      },
+      {
+        "industry": "Accommodation and food",
+        "year": 2025,
+        "actual_pct": 10.7,
+        "planned_pct": 18.7
+      },
+      {
+        "industry": "Accommodation and food",
+        "year": 2026,
+        "actual_pct": 11.4,
+        "planned_pct": 16.6
+      }
+    ],
+    "slope_pp": 1.91,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 13.8
+      },
+      {
+        "year": 2028,
+        "value": 15.7
+      },
+      {
+        "year": 2029,
+        "value": 17.7
+      }
+    ],
+    "holdout_actual": 11.4,
+    "holdout_prediction": 12.7,
+    "trend_error": 1.3,
+    "baseline_error": 0.7
+  },
+  "Construction": {
+    "history": [
+      {
+        "industry": "Construction",
+        "year": 2022,
+        "actual_pct": 5.0,
+        "planned_pct": 10.2
+      },
+      {
+        "industry": "Construction",
+        "year": 2023,
+        "actual_pct": 6.1,
+        "planned_pct": 15.1
+      },
+      {
+        "industry": "Construction",
+        "year": 2024,
+        "actual_pct": 6.9,
+        "planned_pct": 15.8
+      },
+      {
+        "industry": "Construction",
+        "year": 2025,
+        "actual_pct": 10.7,
+        "planned_pct": 18.5
+      },
+      {
+        "industry": "Construction",
+        "year": 2026,
+        "actual_pct": 9.7,
+        "planned_pct": 16.6
+      }
+    ],
+    "slope_pp": 1.4,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 11.9
+      },
+      {
+        "year": 2028,
+        "value": 13.3
+      },
+      {
+        "year": 2029,
+        "value": 14.7
+      }
+    ],
+    "holdout_actual": 9.7,
+    "holdout_prediction": 11.7,
+    "trend_error": 1.95,
+    "baseline_error": 1.0
+  },
+  "Finance and insurance": {
+    "history": [
+      {
+        "industry": "Finance and insurance",
+        "year": 2022,
+        "actual_pct": 19.0,
+        "planned_pct": 27.4
+      },
+      {
+        "industry": "Finance and insurance",
+        "year": 2023,
+        "actual_pct": 22.4,
+        "planned_pct": 31.2
+      },
+      {
+        "industry": "Finance and insurance",
+        "year": 2024,
+        "actual_pct": 27.6,
+        "planned_pct": 35.9
+      },
+      {
+        "industry": "Finance and insurance",
+        "year": 2025,
+        "actual_pct": 33.4,
+        "planned_pct": 41.7
+      },
+      {
+        "industry": "Finance and insurance",
+        "year": 2026,
+        "actual_pct": 37.2,
+        "planned_pct": 43.5
+      }
+    ],
+    "slope_pp": 4.74,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 42.1
+      },
+      {
+        "year": 2028,
+        "value": 46.9
+      },
+      {
+        "year": 2029,
+        "value": 51.6
+      }
+    ],
+    "holdout_actual": 37.2,
+    "holdout_prediction": 37.7,
+    "trend_error": 0.5,
+    "baseline_error": 3.8
+  },
+  "Health care": {
+    "history": [
+      {
+        "industry": "Health care",
+        "year": 2022,
+        "actual_pct": 10.8,
+        "planned_pct": 19.6
+      },
+      {
+        "industry": "Health care",
+        "year": 2023,
+        "actual_pct": 13.5,
+        "planned_pct": 19.4
+      },
+      {
+        "industry": "Health care",
+        "year": 2024,
+        "actual_pct": 16.7,
+        "planned_pct": 24.7
+      },
+      {
+        "industry": "Health care",
+        "year": 2025,
+        "actual_pct": 21.0,
+        "planned_pct": 27.5
+      },
+      {
+        "industry": "Health care",
+        "year": 2026,
+        "actual_pct": 24.9,
+        "planned_pct": 30.0
+      }
+    ],
+    "slope_pp": 3.57,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 28.1
+      },
+      {
+        "year": 2028,
+        "value": 31.7
+      },
+      {
+        "year": 2029,
+        "value": 35.2
+      }
+    ],
+    "holdout_actual": 24.9,
+    "holdout_prediction": 24.0,
+    "trend_error": 0.95,
+    "baseline_error": 3.9
+  },
+  "Information technology": {
+    "history": [
+      {
+        "industry": "Information technology",
+        "year": 2022,
+        "actual_pct": 24.8,
+        "planned_pct": 32.9
+      },
+      {
+        "industry": "Information technology",
+        "year": 2023,
+        "actual_pct": 33.1,
+        "planned_pct": 38.9
+      },
+      {
+        "industry": "Information technology",
+        "year": 2024,
+        "actual_pct": 39.1,
+        "planned_pct": 44.4
+      },
+      {
+        "industry": "Information technology",
+        "year": 2025,
+        "actual_pct": 46.1,
+        "planned_pct": 53.3
+      },
+      {
+        "industry": "Information technology",
+        "year": 2026,
+        "actual_pct": 53.8,
+        "planned_pct": 61.6
+      }
+    ],
+    "slope_pp": 7.1,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 60.7
+      },
+      {
+        "year": 2028,
+        "value": 67.8
+      },
+      {
+        "year": 2029,
+        "value": 74.9
+      }
+    ],
+    "holdout_actual": 53.8,
+    "holdout_prediction": 53.2,
+    "trend_error": 0.55,
+    "baseline_error": 7.7
+  },
+  "Manufacturing": {
+    "history": [
+      {
+        "industry": "Manufacturing",
+        "year": 2022,
+        "actual_pct": 7.7,
+        "planned_pct": 16.1
+      },
+      {
+        "industry": "Manufacturing",
+        "year": 2023,
+        "actual_pct": 13.5,
+        "planned_pct": 21.5
+      },
+      {
+        "industry": "Manufacturing",
+        "year": 2024,
+        "actual_pct": 15.9,
+        "planned_pct": 24.3
+      },
+      {
+        "industry": "Manufacturing",
+        "year": 2025,
+        "actual_pct": 17.1,
+        "planned_pct": 23.9
+      },
+      {
+        "industry": "Manufacturing",
+        "year": 2026,
+        "actual_pct": 20.1,
+        "planned_pct": 28.2
+      }
+    ],
+    "slope_pp": 2.84,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 23.4
+      },
+      {
+        "year": 2028,
+        "value": 26.2
+      },
+      {
+        "year": 2029,
+        "value": 29.1
+      }
+    ],
+    "holdout_actual": 20.1,
+    "holdout_prediction": 21.2,
+    "trend_error": 1.1,
+    "baseline_error": 3.0
+  },
+  "Professional services": {
+    "history": [
+      {
+        "industry": "Professional services",
+        "year": 2022,
+        "actual_pct": 17.9,
+        "planned_pct": 24.2
+      },
+      {
+        "industry": "Professional services",
+        "year": 2023,
+        "actual_pct": 21.9,
+        "planned_pct": 30.2
+      },
+      {
+        "industry": "Professional services",
+        "year": 2024,
+        "actual_pct": 27.2,
+        "planned_pct": 34.1
+      },
+      {
+        "industry": "Professional services",
+        "year": 2025,
+        "actual_pct": 34.3,
+        "planned_pct": 41.7
+      },
+      {
+        "industry": "Professional services",
+        "year": 2026,
+        "actual_pct": 38.7,
+        "planned_pct": 46.2
+      }
+    ],
+    "slope_pp": 5.4,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 44.2
+      },
+      {
+        "year": 2028,
+        "value": 49.6
+      },
+      {
+        "year": 2029,
+        "value": 55.0
+      }
+    ],
+    "holdout_actual": 38.7,
+    "holdout_prediction": 39.0,
+    "trend_error": 0.25,
+    "baseline_error": 4.4
+  },
+  "Retail": {
+    "history": [
+      {
+        "industry": "Retail",
+        "year": 2022,
+        "actual_pct": 8.1,
+        "planned_pct": 13.5
+      },
+      {
+        "industry": "Retail",
+        "year": 2023,
+        "actual_pct": 10.4,
+        "planned_pct": 18.5
+      },
+      {
+        "industry": "Retail",
+        "year": 2024,
+        "actual_pct": 13.4,
+        "planned_pct": 18.9
+      },
+      {
+        "industry": "Retail",
+        "year": 2025,
+        "actual_pct": 17.1,
+        "planned_pct": 22.3
+      },
+      {
+        "industry": "Retail",
+        "year": 2026,
+        "actual_pct": 19.4,
+        "planned_pct": 28.3
+      }
+    ],
+    "slope_pp": 2.93,
+    "forecast": [
+      {
+        "year": 2027,
+        "value": 22.5
+      },
+      {
+        "year": 2028,
+        "value": 25.4
+      },
+      {
+        "year": 2029,
+        "value": 28.3
+      }
+    ],
+    "holdout_actual": 19.4,
+    "holdout_prediction": 19.8,
+    "trend_error": 0.35,
+    "baseline_error": 2.3
+  }
+};
+ const names=Object.keys(DATA);el('industry').innerHTML=names.map(n=>'<option>'+esc(n)+'</option>').join('');
+ function draw(){
+ const s=DATA[el('industry').value], history=s.history, last=history.at(-1);
+ el('metrics').innerHTML=metric('Latest simulated adoption',last.actual_pct+'%')+metric('Trend slope',s.slope_pp+' pp/year')+metric('2029 projection',s.forecast.at(-1).value+'%');
+ el('errors').innerHTML=bar('Linear trend',s.trend_error,Math.max(1,s.trend_error,s.baseline_error)*1.1,' pp')+bar('Last value baseline',s.baseline_error,Math.max(1,s.trend_error,s.baseline_error)*1.1,' pp');
+ el('table').innerHTML='<table><thead><tr><th>Year</th><th>Actual (%)</th><th>Planned (%)</th><th>Forecast (%)</th></tr></thead><tbody>'+history.map(v=>'<tr><td>'+v.year+'</td><td>'+v.actual_pct+'</td><td>'+v.planned_pct+'</td><td>—</td></tr>').join('')+s.forecast.map(v=>'<tr><td>'+v.year+'</td><td>—</td><td>—</td><td>'+v.value+'</td></tr>').join('')+'</tbody></table>';
+ const c=el('plot'),g=c.getContext('2d'),w=c.width,h=c.height;g.clearRect(0,0,w,h);const x=y=>62+(y-2022)*(w-100)/7, yy=v=>h-42-v*(h-65)/100;
+ g.font='15px system-ui';g.fillStyle='#526b7b';g.strokeStyle='#dae5eb';for(let v=0;v<=100;v+=20){g.beginPath();g.moveTo(x(2022),yy(v));g.lineTo(x(2029),yy(v));g.stroke();g.fillText(v+'%',12,yy(v)+5)}
+ for(let yr=2022;yr<=2029;yr++)g.fillText(yr,x(yr)-16,h-14);
+ function line(arr,color,dash=[]){g.strokeStyle=color;g.lineWidth=3;g.setLineDash(dash);g.beginPath();arr.forEach((p,i)=>i?g.lineTo(x(p[0]),yy(p[1])):g.moveTo(x(p[0]),yy(p[1])));g.stroke();g.setLineDash([]);g.fillStyle=color;arr.forEach(p=>{g.beginPath();g.arc(x(p[0]),yy(p[1]),4,0,Math.PI*2);g.fill()})}
+ line(history.map(v=>[v.year,v.actual_pct]),'#087f8c');line(history.map(v=>[v.year,v.planned_pct]),'#5275ba');line([[last.year,last.actual_pct],...s.forecast.map(v=>[v.year,v.value])],'#cb781d',[8,6]);
+ }el('industry').onchange=draw;draw();
+</script></body></html>
